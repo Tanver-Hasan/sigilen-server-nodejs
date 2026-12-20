@@ -1,0 +1,49 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  # GitHub starts it only when hosted runners are allowed; a refusal leaves ok
+  # empty and the jobs below use the local pool label.
+  probe:
+    name: Check free hosted runner
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    outputs:
+      ok: ${{ steps.ping.outputs.ok }}
+    steps:
+      - id: ping
+        run: echo "ok=true" >> "$GITHUB_OUTPUT"
+
+  check:
+    needs: probe
+    if: always() && !cancelled()
+    # The repository is public, so fork pull requests never run on the local pool.
+    runs-on: ${{ needs.probe.outputs.ok == 'true' && 'ubuntu-latest' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) && 'ubuntu-latest' || vars.SIGILEN_CI_RUNNER || 'ubuntu-latest' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        node: [22, 24]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+      - run: npm audit --omit=dev
+      - run: npx publint
+      - run: npx attw --pack . --profile esm-only
+      - run: npm ci --prefix examples/hono
+      - run: npm ci --prefix examples/express
+      - run: npm run examples:build
+      - run: npm run test:e2e

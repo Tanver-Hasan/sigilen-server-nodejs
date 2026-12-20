@@ -1,0 +1,23 @@
+{
+  "name": "@sigilen/example-hono-server",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "tsx src/node.ts",
+    "dev:worker": "wrangler dev",
+    "build": "tsc -p tsconfig.json --noEmit && wrangler deploy --dry-run --outdir dist",
+    "start": "node --import tsx src/node.ts"
+  },
+  "dependencies": {
+    "@sigilen/server": "file:../..",
+    "hono": "5.0.2"
+  },
+  "devDependencies": {
+    "@hono/node-server": "2.1.11",
+    "@types/node": "^24.10.1",
+    "tsx": "4.23.16",
+    "typescript": "~5.9.3",
+    "wrangler": "4.173.1"
+  }
+}
