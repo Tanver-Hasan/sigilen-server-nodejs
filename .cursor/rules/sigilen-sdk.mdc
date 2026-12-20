@@ -1,0 +1,13 @@
+---
+description: Sigilen SDK rules. Always read AGENTS.md and CONTRACT.md before editing.
+alwaysApply: true
+---
+
+Before any edit in this repository, read `AGENTS.md` (how to work here) and `CONTRACT.md` (the protocol and security rules every Sigilen SDK follows). They override your defaults.
+
+Non-negotiable:
+- Work from a GitHub issue. If it says "Blocked by #N" and #N is not merged, stop and say so.
+- Write the failing test first. Name it with its CONTRACT scenario ID (`C-xx ...`).
+- One concern per PR. No new runtime dependency, no CONTRACT.md change, no hand-written crypto, no publish, no push to `main`.
+- Never weaken or skip a test to make it pass.
+- Before you open the PR: `npm test`, `npm run typecheck` and `npm run build` pass, and the PR body follows the Definition of done in AGENTS.md.
