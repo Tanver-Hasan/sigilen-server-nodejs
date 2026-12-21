@@ -1,0 +1,65 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  # GitHub starts it only when hosted runners are allowed; a refusal leaves ok
+  # empty and the jobs below use the local pool label.
+  probe:
+    name: Check free hosted runner
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    outputs:
+      ok: ${{ steps.ping.outputs.ok }}
+    steps:
+      - id: ping
+        run: echo "ok=true" >> "$GITHUB_OUTPUT"
+
+  release:
+    needs: probe
+    if: always() && !cancelled()
+    runs-on: ${{ needs.probe.outputs.ok == 'true' && 'ubuntu-latest' || vars.SIGILEN_CI_RUNNER || 'ubuntu-latest' }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+      - run: npm audit --omit=dev
+      - run: npx publint
+      - run: npx attw --pack . --profile esm-only
+      - run: npm ci --prefix examples/hono
+      - run: npm ci --prefix examples/express
+      - run: npm run examples:build
+      - run: npm run test:e2e
+      - name: Tag matches package version
+        run: |
+          expected="v$(node -p "require('./package.json').version")"
+          if [ "$GITHUB_REF_NAME" != "$expected" ]; then
+            echo "Tag $GITHUB_REF_NAME does not match package.json version $expected"
+            exit 1
+          fi
+      - name: Extract release notes
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          awk -v v="$version" '$0 == "## " v { found=1; next } found && /^## / { exit } found { print }' CHANGELOG.md > notes.md
+          test -s notes.md
+      - name: Pack the tarball
+        run: npm pack
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          prerelease=""
+          case "$version" in *-*) prerelease="--prerelease" ;; esac
+          gh release create "$GITHUB_REF_NAME" --verify-tag --title "$GITHUB_REF_NAME" --notes-file notes.md $prerelease "sigilen-server-$version.tgz"
