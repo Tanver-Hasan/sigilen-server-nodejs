@@ -1,0 +1,10 @@
+# All bindings for `wrangler dev` — copy to .dev.vars (git-ignored).
+SIGILEN_ISSUER=https://<tenant>.sigilen.example
+SIGILEN_CLIENT_ID=<client-id>
+SIGILEN_CLIENT_SECRET=<client-secret>
+# or, for private_key_jwt: SIGILEN_PRIVATE_KEY=<PKCS#8 PEM>
+SIGILEN_SESSION_SECRET=<at least 32 random characters>
+APP_BASE_URL=http://localhost:8787
+SIGILEN_API_URL=http://localhost:3001
+SIGILEN_API_AUDIENCE=https://<api>.example
+# SIGILEN_SESSION_STORE=memory

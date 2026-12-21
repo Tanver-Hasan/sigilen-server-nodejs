@@ -1,0 +1,12 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "sigilen-example-hono-server",
+  "main": "src/worker.ts",
+  "compatibility_date": "2025-11-24",
+  "workers_dev": false,
+  "preview_urls": false,
+  "vars": {
+    "APP_BASE_URL": "http://localhost:8787",
+    "SIGILEN_API_URL": "http://localhost:3000"
+  }
+}

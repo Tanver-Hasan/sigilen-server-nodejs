@@ -1,0 +1,71 @@
+{
+  "name": "@sigilen/server",
+  "version": "0.1.0-alpha.0",
+  "description": "Sigilen server-side sign-in for Node.js, Bun, Deno and Cloudflare Workers.",
+  "type": "module",
+  "license": "MIT",
+  "devEngines": {
+    "runtime": {
+      "name": "node",
+      "version": ">=22",
+      "onFail": "warn"
+    }
+  },
+  "sideEffects": false,
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./hono": {
+      "types": "./dist/hono.d.ts",
+      "import": "./dist/hono.js"
+    },
+    "./express": {
+      "types": "./dist/express.d.ts",
+      "import": "./dist/express.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "node --import tsx --test test/*.test.ts",
+    "test:e2e": "node --import tsx --test test/e2e/*.test.ts",
+    "examples:build": "npm run build --prefix examples/hono && npm run build --prefix examples/express",
+    "pretest:e2e": "npm run build"
+  },
+  "dependencies": {
+    "jose": "^6.3.1"
+  },
+  "peerDependencies": {
+    "express": "^4.21.0 || ^5.0.0",
+    "hono": "^4.6.0 || ^5.0.0"
+  },
+  "peerDependenciesMeta": {
+    "express": {
+      "optional": true
+    },
+    "hono": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@arethetypeswrong/cli": "^0.18.5",
+    "@types/express": "5.0.6",
+    "@types/node": "^24.10.1",
+    "express": "5.3.0",
+    "hono": "5.0.2",
+    "publint": "^0.3.25",
+    "tsx": "4.23.16",
+    "typescript": "~5.9.3"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Tanver-Hasan/sigilen-server-nodejs.git"
+  }
+}
