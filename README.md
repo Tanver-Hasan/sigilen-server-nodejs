@@ -1,5 +1,7 @@
 # @sigilen/server — Sigilen server-side sign-in for Node.js, Bun, Deno and Cloudflare Workers
 
+[Guides](docs/wiki/Home.md) | [Quickstart](docs/wiki/Quickstart.md) | [Express and Hono](docs/wiki/Express-and-Hono.md) | [API reference](docs/wiki/API-reference.md) | [Wiki](https://github.com/Tanver-Hasan/sigilen-server-nodejs/wiki)
+
 Sign users in and out of server-rendered apps. Your app is a **confidential** OIDC client: `@sigilen/server` runs the authorization-code + PKCE flow, keeps an encrypted session in a cookie (or your own store), hands you per-API access tokens with refresh and rotation, and handles sign-out and back-channel logout. Framework-agnostic Fetch-API core plus thin adapters for **Hono** (Node, Cloudflare Workers, Deno, Bun) and **Express**.
 
 - Authorization code + PKCE (S256), with PAR (pushed authorization requests) by default
@@ -11,10 +13,10 @@ Sign users in and out of server-rendered apps. Your app is a **confidential** OI
 
 ## Install
 
-Until the package is published, install the repository tarball:
+Install the built alpha release:
 
 ```sh
-npm install github:Tanver-Hasan/sigilen-server-nodejs
+npm install https://github.com/Tanver-Hasan/sigilen-server-nodejs/releases/download/v0.1.0-alpha.0/sigilen-server-0.1.0-alpha.0.tgz
 ```
 
 `hono` and `express` are optional peer dependencies — install whichever your server uses.
