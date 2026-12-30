@@ -20,10 +20,12 @@ Routes:
 
 ## Run on Node
 
+Run `npm ci && npm run build` at the repository root first. Then, from `examples/hono`:
+
 ```sh
-cp .env.example .env   # fill in the values
-npm install
-npm run dev            # http://localhost:3000
+npm ci
+cp -n .env.example .env   # fill in the values before starting
+node --env-file=.env --import tsx src/node.ts
 ```
 
 ## Run on Cloudflare Workers

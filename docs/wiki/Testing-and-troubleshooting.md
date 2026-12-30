@@ -1,18 +1,23 @@
 ## Run one example
 
-From the [SDK repository](https://github.com/Tanver-Hasan/sigilen-server-nodejs) using Node.js 22 or 24, choose `examples/express` or `examples/hono`. Both default to port `3000`, so run one at a time.
+From the [SDK repository](https://github.com/Tanver-Hasan/sigilen-server-nodejs) root using Node.js 22 or 24, build the SDK first. Choose `examples/express` or `examples/hono` in the `cd` step. Both default to port `3000`, so run one at a time.
 
 ```sh
 npm ci
 npm run build
 cd examples/express
 npm ci
-cp .env.example .env
-# Set the values described below before starting.
-npm run dev
+cp -n .env.example .env
 ```
 
 Use the [registered client](Quickstart.md). Set `SIGILEN_ISSUER`, `SIGILEN_CLIENT_ID`, `SIGILEN_CLIENT_SECRET`, `SIGILEN_SESSION_SECRET` and `APP_BASE_URL`. For `/orders`, register an API and supply `SIGILEN_API_AUDIENCE` (resource identifier) and `SIGILEN_API_URL` (transport base URL). Use only test credentials and keep `.env` out of Git.
+
+After editing `.env`, run the command for your sample from its directory. The samples read `process.env`; `npm run dev` alone does not load the file.
+
+| Sample | Start with the local `.env` |
+| --- | --- |
+| Express | `node --env-file=.env --import tsx src/server.ts` |
+| Hono on Node.js | `node --env-file=.env --import tsx src/node.ts` |
 
 1. Open `http://localhost:3000/profile` in a browser. Expect a redirect while signed out.
 2. Complete sign-in and confirm the profile belongs to the test user.
