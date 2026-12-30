@@ -1,0 +1,61 @@
+name: SDK wiki
+
+on:
+  pull_request:
+    paths: ['docs/wiki/**', '.github/wiki.test.mjs', '.github/workflows/wiki.yml']
+  push:
+    branches: [main]
+    paths: ['docs/wiki/**', '.github/wiki.test.mjs', '.github/workflows/wiki.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - run: node --test .github/wiki.test.mjs
+
+  publish:
+    needs: check
+    if: github.event_name != 'pull_request' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    runs-on: ubuntu-latest
+    concurrency: sdk-wiki
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+          ref: ${{ github.event.repository.default_branch }}
+      - run: node --test .github/wiki.test.mjs
+      - name: Update managed pages without deleting independent wiki content
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          wiki="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/wiki"
+          dest="$RUNNER_TEMP/sdk-wiki"
+          auth=(-c credential.helper= -c 'credential.helper=!gh auth git-credential')
+          if ! git "${auth[@]}" clone --depth 1 "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.wiki.git" "$dest"; then
+            echo "::error::Check wiki access and save the first Home page at $wiki, then rerun SDK wiki."
+            exit 1
+          fi
+          for source in docs/wiki/*.md; do
+            file=${source##*/}
+            test ! -L "$dest/$file"
+            sed -E "s|\\]\\(([A-Za-z0-9_-]+)\\.md\\)|]($wiki/\\1)|g" "$source" > "$dest/$file"
+            git -C "$dest" add -- "$file"
+          done
+          if git -C "$dest" diff --cached --quiet; then
+            echo "Wiki already up to date."
+            exit 0
+          fi
+          git -C "$dest" -c user.name='github-actions[bot]' \
+            -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+            commit -m "Sync SDK guides from $GITHUB_REPOSITORY@$(git rev-parse --short HEAD)"
+          git -C "$dest" "${auth[@]}" push origin HEAD
