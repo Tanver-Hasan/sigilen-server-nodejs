@@ -14,6 +14,7 @@
   "sideEffects": false,
   "files": [
     "dist",
+    "SECURITY.md",
     "README.md",
     "LICENSE"
   ],
@@ -32,6 +33,7 @@
     }
   },
   "scripts": {
+    "test:package": "node --test .github/package.test.mjs",
     "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "node --import tsx --test test/*.test.ts",

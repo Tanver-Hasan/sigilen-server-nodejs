@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- #4 and #10: document alpha.1 authorization and grants, include the reporting policy and verify the installed archive before release.
+
 ## 0.1.0-alpha.1
 
 - Issue #6: optional DPoP, grant-bound fetch, JAR, JARM and typed authorization details. `AccessTokenResult.tokenType` now includes `DPoP`; never assume all grants are bearer.

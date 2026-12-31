@@ -1,6 +1,6 @@
 ## Run one example
 
-From the [SDK repository](https://github.com/Tanver-Hasan/sigilen-server-nodejs) root using Node.js 22 or 24, build the SDK first. Choose `examples/express` or `examples/hono` in the `cd` step. Both default to port `3000`, so run one at a time.
+From the [SDK repository](https://github.com/Tanver-Hasan/sigilen-server-nodejs) root using Node.js 22, 24 or 26, build the SDK first. Choose `examples/express` or `examples/hono` in the `cd` step. Both default to port `3000`, so run one at a time.
 
 ```sh
 npm ci

@@ -2,6 +2,8 @@
 
 ## Advanced authorization (0.1.0-alpha.1)
 
+[Signed authorization, device, CIBA and service grants](docs/wiki/Authorization.md)
+
 Existing bearer/query configuration remains the default. Before enabling an option, configure the matching issuer policies. This is not a FAPI conformance claim.
 
 ```ts
