@@ -1,6 +1,6 @@
 {
   "name": "@sigilen/server",
-  "version": "0.1.0-alpha.0",
+  "version": "0.1.0-alpha.1",
   "description": "Sigilen server-side sign-in for Node.js, Bun, Deno and Cloudflare Workers.",
   "type": "module",
   "license": "MIT",
