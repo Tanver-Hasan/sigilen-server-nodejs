@@ -12,7 +12,7 @@ For a local Node.js app on `http://localhost:3000`, register:
 Use your registered public HTTPS origin in production. Generate a session secret with `openssl rand -hex 32`. Store it separately from the client secret. Never use a client secret in browser JavaScript.
 
 ```sh
-npm install https://github.com/Tanver-Hasan/sigilen-server-nodejs/releases/download/v0.1.0-alpha.0/sigilen-server-0.1.0-alpha.0.tgz
+npm install https://github.com/Tanver-Hasan/sigilen-server-nodejs/releases/download/v0.1.0-alpha.1/sigilen-server-0.1.0-alpha.1.tgz
 ```
 
 ## Configure the server

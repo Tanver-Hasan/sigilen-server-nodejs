@@ -3,6 +3,7 @@
 - [Quickstart](Quickstart.md)
 - [Express and Hono](Express-and-Hono.md)
 - [API reference](API-reference.md)
+- [Advanced authorization](Authorization.md)
 - [Sessions and logout](Sessions-and-logout.md)
 - [Testing and troubleshooting](Testing-and-troubleshooting.md)
 

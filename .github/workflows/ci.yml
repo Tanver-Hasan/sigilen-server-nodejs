@@ -1,6 +1,7 @@
 name: CI
 
 on:
+  workflow_call:
   pull_request:
   push:
     branches: [main]
@@ -26,12 +27,15 @@ jobs:
     if: always() && !cancelled()
     # The repository is public, so fork pull requests never run on the local pool.
     runs-on: ${{ needs.probe.outputs.ok == 'true' && 'ubuntu-latest' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) && 'ubuntu-latest' || vars.SIGILEN_CI_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
-        node: [22, 24]
+        node: [22, 24, 26]
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: ${{ matrix.node }}
@@ -47,3 +51,28 @@ jobs:
       - run: npm ci --prefix examples/express
       - run: npm run examples:build
       - run: npm run test:e2e
+      - run: npm run test:package
+        env:
+          SDK_RELEASE_DIR: ${{ runner.temp }}
+      - run: node --test .github/wiki.test.mjs
+      - name: Stage the verified archive and versioned notes
+        if: startsWith(github.ref, 'refs/tags/v') && matrix.node == 22
+        shell: bash
+        run: |
+          version=$(node -p "require('./package.json').version")
+          test "$GITHUB_REF_NAME" = "v$version"
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[A-Za-z0-9.-]+)?$ ]]
+          mkdir "$RUNNER_TEMP/release"
+          awk -v v="$version" '$0 == "## " v { found=1; next } found && /^## / { exit } found { print }' CHANGELOG.md > "$RUNNER_TEMP/release/notes.md"
+          grep -q '[^[:space:]]' "$RUNNER_TEMP/release/notes.md"
+          file="sigilen-server-$version.tgz"
+          mv "$RUNNER_TEMP/$file" "$RUNNER_TEMP/release/"
+          cd "$RUNNER_TEMP/release"
+          sha256sum "$file" > SHA256SUMS
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: startsWith(github.ref, 'refs/tags/v') && matrix.node == 22
+        with:
+          name: verified-sdk
+          path: ${{ runner.temp }}/release/
+          if-no-files-found: error
+          retention-days: 3

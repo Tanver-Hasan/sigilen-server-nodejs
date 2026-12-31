@@ -10,6 +10,7 @@
 | `resources` | Array of resource identifiers authorized at sign-in |
 | `session` | Required secret, optional cookie name, lifetimes and [session store](Sessions-and-logout.md) |
 | `usePar` | Uses pushed requests when advertised; issuer requirements cannot be disabled |
+| `dpopKey`, `jar`, `responseMode` | Optional proof key, signed request configuration and callback policy; see [Advanced authorization](Authorization.md) |
 | `postLogoutRedirectUri` | Registered absolute URL. Defaults to the application root |
 | `timeoutMs`, `clockToleranceSeconds` | Network timeout `5000` ms and clock tolerance `60` seconds by default |
 | `fetch`, `onEvent`, `onError` | Custom transport, event metadata and generic route error responses |
@@ -22,7 +23,7 @@
 | --- | --- | --- |
 | `/auth/login` | GET | Starts the hosted authorization flow |
 | `/auth/signup` | GET | Requests the signup screen when tenant policy permits |
-| `/auth/callback` | GET | Validates the transaction and establishes the application session |
+| `/auth/callback` | GET or POST for `form_post.jwt` | Validates the transaction and establishes the application session |
 | `/auth/logout` | GET, POST | Ends the application session and starts issuer logout |
 | `routes.backchannelLogout` | POST | Disabled unless configured with a suitable store |
 
@@ -39,8 +40,7 @@ export async function ordersAvailable(auth: RequestAuth): Promise<boolean> {
   if (!auth.isAuthenticated) return false;
   const grant = await auth.getAccessToken({ resource: "https://api.example.com/orders" });
   if (!grant.scope.split(/\s+/).includes("orders.read")) return false;
-  const result = await fetch("https://api.example.com/orders", {
-    headers: { Authorization: `Bearer ${grant.accessToken}` },
+  const result = await grant.fetch("https://api.example.com/orders", {
     signal: AbortSignal.timeout(5000),
     redirect: "manual",
     cache: "no-store",
@@ -49,4 +49,4 @@ export async function ordersAvailable(auth: RequestAuth): Promise<boolean> {
 }
 ```
 
-Use only trusted API destinations. This version supports bearer grants. Never serialize the grant into HTML, logs or a client response. For plain Fetch, return `auth.commit(response)` even when handling an authorization failure, so pending cookie changes reach the browser. If your framework manages headers directly, append each value from `auth.setCookieHeaders()` separately instead.
+Use `grant.fetch` for both bearer and DPoP grants. The HTTPS destination must match the resource origin. Never serialize the grant into HTML, logs or a client response. For plain Fetch, return `auth.commit(response)` even when handling an authorization failure, so pending cookie changes reach the browser. If your framework manages headers directly, append each value from `auth.setCookieHeaders()` separately instead.

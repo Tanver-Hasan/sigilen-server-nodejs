@@ -5,6 +5,14 @@ import { test } from "node:test";
 const root = new URL("../docs/wiki/", import.meta.url);
 const read = (name) => readFileSync(new URL(name, root), "utf8");
 
+test("SV-19: the guide installs this release and uses the grant's transport", () => {
+  const { version } = JSON.parse(readFileSync("package.json", "utf8"));
+  assert.ok(read("Quickstart.md").includes(`/download/v${version}/sigilen-server-${version}.tgz`));
+  assert.ok(read("Home.md").includes(`\`${version}\``));
+  assert.match(read("API-reference.md"), /await grant\.fetch\(/);
+  assert.doesNotMatch(read("API-reference.md"), /Bearer \$\{grant\.accessToken\}/);
+});
+
 test("every guide is reachable from the sidebar and links to existing pages", () => {
   const pages = readdirSync(root);
   assert.ok(pages.includes("Home.md"));
