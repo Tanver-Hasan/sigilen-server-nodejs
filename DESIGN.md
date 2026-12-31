@@ -20,6 +20,10 @@ All session state a request needs is either inside the encrypted cookie or behin
 
 ## Protocol
 
+The default remains bearer/query. Optional client-wide DPoP uses an application-managed, non-exportable private key; its public thumbprint binds transactions and sessions across replicas. A key change requires a fresh sign-in. Nonces are origin-specific. A `use_dpop_nonce` refusal allows one fresh proof, never a transport retry. Resource streams cannot be replayed. JAR uses a separate registered signing key. RAR requires PAR. JARM enforces one configured signed response transport; only the transaction cookie for form callbacks gets `SameSite=None; Secure`. A deployment with same-site-only browser policy should prefer query JWT.
+
+Additional grants never replace a web session. The caller owns durable pending state, subject binding and access decisions. Store pending objects as secrets, one per operation. Serialize each change across replicas; persist a consumed tombstone even on a lost reply. CIBA push is bearer only and verifies both transaction and token binding. The SDK deliberately returns no refresh token for standalone grants.
+
 - Authorization code + PKCE S256, `response_mode=query`; PAR by default (front channel then carries only `client_id` + `request_uri`); no secret or assertion ever in a URL.
 - Sign-up is `screen_hint=signup` — Sigilen routes it to /signup when open sign-up is enabled. `screen: "login"` deliberately sends nothing (a caller's `prompt` is never overridden).
 - ID-token verification mirrors the reference verifier: alg allow-list ∩ discovery, ML-DSA-65 only when the runtime's WebCrypto supports it, `at_hash`, `azp`, `nonce`, `auth_time`/`max_age`, one cooldown-bounded JWKS refetch on unknown `kid`.
@@ -45,4 +49,4 @@ Adopted: encrypted cookie sessions with HKDF + JWE `A256GCM`, rolling + absolute
 
 Deliberately different: refresh dedupe is serialized per grant and replayed across the rotation boundary (Auth0 SDKs famously raced multi-instance rotation); no session data is ever re-exposed to route code beyond claims and `getAccessToken`.
 
-Not now (follow-ups): distributed refresh coordination across instances (a lock or shared dedupe keyed in the store), a Redis `SessionStore` implementation, Fastify adapter, DPoP-bound access tokens from the server side.
+Follow-ups: distributed refresh coordination, a Redis `SessionStore` implementation and Fastify adapter.

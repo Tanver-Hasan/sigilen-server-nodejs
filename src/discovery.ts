@@ -4,6 +4,10 @@ import { checkEndpointUrl } from "./config.js";
 import { isRecord } from "./crypto.js";
 
 export interface IssuerMetadata {
+  readonly introspectionEndpoint: string | null;
+  readonly userInfoEndpoint: string | null;
+  readonly deviceEndpoint: string | null;
+  readonly backchannelEndpoint: string | null;
   readonly authorizationEndpoint: string;
   readonly tokenEndpoint: string;
   readonly jwksUri: string;
@@ -96,7 +100,15 @@ export class Discovery {
     const idTokenSigningAlgValues =
       Array.isArray(algs) ? algs.filter((a): a is string => typeof a === "string") : [];
 
+    const optional = (name: string) => {
+      const value = optionalEndpoint(doc, name);
+      return value === null ? null : onOrigin(value, name);
+    };
     return {
+      introspectionEndpoint: optional("introspection_endpoint"),
+      userInfoEndpoint: optional("userinfo_endpoint"),
+      deviceEndpoint: optional("device_authorization_endpoint"),
+      backchannelEndpoint: optional("backchannel_authentication_endpoint"),
       authorizationEndpoint: onOrigin(requiredEndpoint(doc, "authorization_endpoint"), "authorization_endpoint"),
       tokenEndpoint: onOrigin(requiredEndpoint(doc, "token_endpoint"), "token_endpoint"),
       jwksUri,

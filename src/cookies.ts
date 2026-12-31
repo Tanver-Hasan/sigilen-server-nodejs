@@ -15,12 +15,13 @@ export function parseCookies(request: Request): Map<string, string> {
 }
 
 export interface CookieOptions {
+  readonly formPost?: boolean;
   readonly secure: boolean;
   readonly maxAgeSeconds?: number;
 }
 
 export function serializeCookie(name: string, value: string, options: CookieOptions): string {
-  let c = `${name}=${value}; HttpOnly; SameSite=Lax; Path=/`;
+  let c = `${name}=${value}; HttpOnly; SameSite=${options.formPost && options.secure ? "None" : "Lax"}; Path=/`;
   if (options.maxAgeSeconds !== undefined) c += `; Max-Age=${Math.max(0, Math.floor(options.maxAgeSeconds))}`;
   if (options.secure) c += "; Secure";
   return c;
