@@ -1,6 +1,6 @@
 # @sigilen/server — Sigilen server-side sign-in for Node.js, Bun, Deno and Cloudflare Workers
 
-## Advanced authorization (development branch, issue #6)
+## Advanced authorization (0.1.0-alpha.1)
 
 Existing bearer/query configuration remains the default. Before enabling an option, configure the matching issuer policies. This is not a FAPI conformance claim.
 
@@ -49,7 +49,7 @@ Sign users in and out of server-rendered apps. Your app is a **confidential** OI
 Install the built alpha release:
 
 ```sh
-npm install https://github.com/Tanver-Hasan/sigilen-server-nodejs/releases/download/v0.1.0-alpha.0/sigilen-server-0.1.0-alpha.0.tgz
+npm install https://github.com/Tanver-Hasan/sigilen-server-nodejs/releases/download/v0.1.0-alpha.1/sigilen-server-0.1.0-alpha.1.tgz
 ```
 
 `hono` and `express` are optional peer dependencies — install whichever your server uses.
