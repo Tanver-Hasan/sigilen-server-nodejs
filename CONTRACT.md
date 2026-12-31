@@ -245,15 +245,17 @@ Section 1's second bullet, section 2 items 2 to 4, 6 and 7, sections 3 and 10, a
 2. **Sign-in:**
    - Authorization code with PKCE S256, a fresh `state` and `nonce`, and the exact registered `redirect_uri`, under the rules of section 2 items 1 to 4.
    - The SDK uses PAR whenever discovery advertises `pushed_authorization_request_endpoint`. The browser then sees only `client_id` and `request_uri`.
-   - `response_mode` is `query`.
+   - `response_mode` defaults to `query`. Opt-in JARM accepts only the configured signed mode (`query.jwt` or `form_post.jwt`). Verify the issuer signature, response type, issuer, client audience, expiry and transaction state before exchanging a code. Never accept unsigned fallback.
+   - Opt-in JAR signs the authorization parameters as a short-lived client request object. RAR sends a nonempty list of typed authorization details through PAR. Requested details are not evidence of granted authority.
 3. **Transaction:**
    - `state`, `nonce`, the verifier and the return path go in a cookie of their own, named per `state` so that sign-ins in several tabs can run in parallel. It is encrypted (item 6), `HttpOnly`, `SameSite=Lax`, and lives 10 minutes.
    - The callback consumes and deletes it.
    - A missing, expired or replayed `state` fails with `invalid_state`.
+   - Only the transaction cookie for an explicitly configured HTTPS `form_post.jwt` callback uses `SameSite=None; Secure`. The login session remains `SameSite=Lax`.
 4. **Return path:** a same-origin path only (section 2 item 7). Anything else falls back to `/`.
 5. **Callback:**
    - The ID token is checked per section 3, including the signature.
-   - `token_type` must be `Bearer`.
+   - `token_type` must be `Bearer` by default. An explicitly DPoP-enabled server uses section 9 with a deployment-managed, non-exportable P-256 signing key shared by its replicas. It requires `DPoP` access tokens, binds the transaction and session to the public key thumbprint and never silently falls back to Bearer. A specific nonce challenge permits one new proof; a transport failure does not permit replay.
    - An authorization `error` maps to a section 10 code. Server text is never reflected into HTML.
 6. **Session cookie:**
    - Tokens are kept on the server side of the cookie boundary. The cookie is compact JWE, `alg` `dir`, `enc` `A256GCM`. Its key is derived with HKDF-SHA256 from an app secret of at least 32 bytes, with a different `info` for sessions and for transactions.
@@ -281,6 +283,10 @@ Section 1's second bullet, section 2 items 2 to 4, 6 and 7, sections 3 and 10, a
     - It needs a session store.
 11. **Protected pages:** a browser `GET` without a session is redirected to sign-in with its path as the return path. Any other request gets 401.
 12. **Sign-up** sends `screen_hint=signup`. Sigilen then opens its sign-up page when open sign-up is enabled and `prompt` is not `login`.
+
+### 14.3.1 Additional server grants (opt-in)
+
+Client credentials, JWT bearer, token exchange, device and CIBA grants are separate from the browser login session. Use discovered endpoints and configured client authentication. An application must store pending transactions privately, serialize completion across replicas, expire them and consume each result once. Respect the polling interval and `slow_down`. Authenticate ping/push notifications and correlate the request. Verify push ID token signatures, the request identifier and token hashes before returning tokens. Introspection and revocation are explicit server operations.
 
 ### 14.4 Server SDK scenarios
 
@@ -328,6 +334,10 @@ Same rules as section 12: the test name starts with the ID.
 | SV-14 | Protected page: browser `GET` → sign-in redirect with return path; other requests → 401 | server login |
 | SV-15 | Sign-up sends `screen_hint=signup`, in the PAR body when PAR is used | server login |
 | SV-16 | Store mode: the cookie carries only an encrypted session id; sign-out and back-channel logout delete the stored session | server login |
+| SV-18 | JAR and RAR via PAR; signed response accepted only in the configured JARM mode | server login |
+| SV-19 | DPoP-bound login, authenticated fetch, nonce handling, key continuity and token type | server login |
+| SV-20 | Service and delegated grants, introspection and revocation use discovered authenticated endpoints | server grants |
+| SV-21 | CIBA poll, ping and push, device authorization, expiry, pacing and one-time completion | server grants |
 | SV-17 | Hono adapter (routes, context, cookies committed on the response, configuration from the Worker `env`) and Express adapter (routes, `req` context, cookies set before headers are sent) | server login |
 
 ### 14.5 Sigilen behavior for server SDKs
