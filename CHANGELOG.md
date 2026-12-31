@@ -1,9 +1,9 @@
 # Changelog
 
-## Unreleased
+## 0.1.0-alpha.1
 
 - Issue #6: optional DPoP, grant-bound fetch, JAR, JARM and typed authorization details. `AccessTokenResult.tokenType` now includes `DPoP`; never assume all grants are bearer.
-- Add device, CIBA, client credentials, JWT bearer, exchange, introspection and revocation operations separate from browser sessions.
+- Add device, CIBA, client credentials, JWT bearer, exchange, UserInfo, introspection and revocation operations separate from browser sessions.
 
 ## 0.1.0-alpha.0
 
