@@ -1,6 +1,8 @@
 import { createRemoteJWKSet, customFetch, jwtVerify, errors as joseErrors, type JWTVerifyGetKey } from "jose";
 import { normalizeOptions, type NormalizedOptions, type SigilenServerOptions } from "./config.js";
 import { ClientAuthenticator } from "./clientauth.js";
+import { details, invalid, requestObject, Sender, signedResponse, type AuthorizationDetail } from "./authorization.js";
+import { ServerGrants } from "./grants.js";
 import { Discovery, type IssuerMetadata } from "./discovery.js";
 import { SigilenServerError, isSigilenServerError, networkError, sanitizeDescription, serverErrorCode } from "./errors.js";
 import { deriveKey, isRecord, open, randomUrlSafe, seal, sha256Url, timingSafeEqualString } from "./crypto.js";
@@ -22,6 +24,7 @@ const LOGOUT_TOKEN_MAX_LIFETIME = 120;
 const BACKCHANNEL_EVENT = "http://schemas.openid.net/event/backchannel-logout";
 
 export interface LoginOptions {
+  authorizationDetails?: readonly AuthorizationDetail[];
   returnTo?: string;
   prompt?: string;
   loginHint?: string;
@@ -37,8 +40,10 @@ export interface LoginOptions {
 export type UserClaims = Record<string, unknown>;
 
 export interface AccessTokenResult {
+  readonly authorizationDetails?: readonly AuthorizationDetail[];
+  fetch(input: string | URL, init?: RequestInit): Promise<Response>;
   readonly accessToken: string;
-  readonly tokenType: "Bearer";
+  readonly tokenType: "Bearer" | "DPoP";
   readonly expiresAt: number; // epoch seconds
   readonly scope: string;
 }
@@ -57,6 +62,8 @@ export interface RequestAuth {
 }
 
 interface TransactionPayload {
+  dpopJkt?: string;
+  responseMode?: string;
   state: string;
   nonce: string;
   verifier: string;
@@ -69,6 +76,7 @@ interface TransactionPayload {
 }
 
 interface RefreshResult {
+  readonly authorizationDetails?: readonly AuthorizationDetail[];
   readonly refreshToken: string;
   readonly accessToken: string | null;
   readonly expiresAt: number | null;
@@ -90,6 +98,8 @@ export function sanitizeReturnTo(value: unknown): string {
 }
 
 export class SigilenServer {
+  readonly grants: ServerGrants;
+  readonly sender: Sender;
   readonly options: NormalizedOptions;
   private readonly discovery: Discovery;
   private readonly authenticator: ClientAuthenticator;
@@ -102,6 +112,8 @@ export class SigilenServer {
   constructor(options: SigilenServerOptions) {
     this.options = normalizeOptions(options);
     this.discovery = new Discovery(this.options);
+    this.sender = new Sender(this.options);
+    this.grants = new ServerGrants(this.options, this.discovery, this.sender, () => this.keys(), (url, form, empty) => this.postForm(url, form, empty));
     this.authenticator = new ClientAuthenticator(this.options.clientAuth, this.options.clientId, this.options.issuer);
     this.sessionKeys = Promise.all(this.options.session.secrets.map((s) => deriveKey(s, SESSION_KEY_INFO)));
     this.transactionKeys = Promise.all(this.options.session.secrets.map((s) => deriveKey(s, TRANSACTION_KEY_INFO)));
@@ -137,21 +149,11 @@ export class SigilenServer {
   }
 
   /** POST a urlencoded form with client auth. Returns {status, body}; transport/redirect/JSON failures throw network_error. */
-  private async postForm(url: string, form: URLSearchParams): Promise<{ status: number; body: Record<string, unknown> }> {
-    const headers = new Headers({ "content-type": "application/x-www-form-urlencoded", accept: "application/json" });
-    await this.authenticator.apply(form, headers);
-    let res: Response;
-    try {
-      res = await this.options.fetch(url, {
-        method: "POST",
-        headers,
-        body: form,
-        redirect: "manual",
-        signal: AbortSignal.timeout(this.options.timeoutMs),
-      });
-    } catch (e) {
-      throw networkError(e);
-    }
+  private async postForm(url: string, form: URLSearchParams, empty = false): Promise<{ status: number; body: Record<string, unknown> }> {
+    const res = await this.sender.send(new URL(url), {
+      method: "POST", body: form, headers: { "content-type": "application/x-www-form-urlencoded", accept: "application/json" },
+    }, undefined, (headers) => this.authenticator.apply(form, headers));
+    if (empty && res.status === 200) return { status: 200, body: {} };
     if (res.status >= 300 && res.status < 400) {
       throw new SigilenServerError("network_error", 503, "Sigilen redirected an endpoint request.");
     }
@@ -172,7 +174,7 @@ export class SigilenServer {
     const method = request.method;
     if (path === r.login) return method === "GET" ? this.login(request) : new Response("Method not allowed", { status: 405 });
     if (path === r.signup) return method === "GET" ? this.login(request, { screen: "signup" }) : new Response("Method not allowed", { status: 405 });
-    if (path === r.callback) return method === "GET" ? this.callback(request) : new Response("Method not allowed", { status: 405 });
+    if (path === r.callback) return method === (this.options.responseMode === "form_post.jwt" ? "POST" : "GET") ? this.callback(request) : new Response("Method not allowed", { status: 405 });
     if (path === r.logout) {
       return method === "GET" || method === "POST" ? this.logout(request) : new Response("Method not allowed", { status: 405 });
     }
@@ -207,7 +209,10 @@ export class SigilenServer {
     params.set("nonce", nonce);
     params.set("code_challenge", challenge);
     params.set("code_challenge_method", "S256");
-    params.set("response_mode", "query");
+    params.set("response_mode", this.options.responseMode ?? "query");
+    const dpopJkt = await this.sender.thumbprint();
+    if (dpopJkt) params.set("dpop_jkt", dpopJkt);
+    if (opts.authorizationDetails !== undefined) params.set("authorization_details", JSON.stringify(details(opts.authorizationDetails)));
     for (const r of this.options.resources) params.append("resource", r);
     if (opts.organization !== undefined) params.set("organization", opts.organization);
     if (opts.connection !== undefined) params.set("connection", opts.connection);
@@ -219,6 +224,7 @@ export class SigilenServer {
     if (opts.screen === "signup") params.set("screen_hint", "signup");
 
     const txn: TransactionPayload = {
+      dpopJkt, responseMode: this.options.responseMode,
       state,
       nonce,
       verifier,
@@ -240,15 +246,17 @@ export class SigilenServer {
       const old = existing[i];
       if (old !== undefined) setCookies.push(deleteCookie(old, this.options.baseUrlSecure));
     }
-    setCookies.push(serializeCookie(txnName, txnValue, { secure: this.options.baseUrlSecure, maxAgeSeconds: TXN_LIFETIME_SECONDS }));
+    setCookies.push(serializeCookie(txnName, txnValue, { secure: this.options.baseUrlSecure, maxAgeSeconds: TXN_LIFETIME_SECONDS, formPost: this.options.responseMode === "form_post.jwt" }));
 
     const usePar = meta.requirePushedAuthorizationRequests || this.options.usePar === true || (this.options.usePar === null && meta.parEndpoint !== null);
+    if (opts.authorizationDetails !== undefined && !usePar) throw new SigilenServerError("par_required", 400, "Rich authorization requires PAR.");
+    const authorization = await requestObject(params, this.options);
     let location: string;
     if (usePar) {
       if (meta.parEndpoint === null) {
         throw new SigilenServerError("invalid_request", 500, "PAR is enabled but the issuer does not advertise a PAR endpoint.");
       }
-      const { status, body } = await this.postForm(meta.parEndpoint, params);
+      const { status, body } = await this.postForm(meta.parEndpoint, authorization);
       const requestUri = body["request_uri"];
       if (status < 200 || status > 299 || typeof requestUri !== "string") {
         throw new SigilenServerError(serverErrorCode(body["error"], "invalid_request"), 400, "The pushed authorization request failed.");
@@ -259,7 +267,7 @@ export class SigilenServer {
       location = target.toString();
     } else {
       const target = new URL(meta.authorizationEndpoint);
-      for (const [k, v] of params) target.searchParams.append(k, v);
+      for (const [k, v] of authorization) target.searchParams.append(k, v);
       location = target.toString();
     }
     this.event("login_started");
@@ -296,6 +304,8 @@ export class SigilenServer {
 
   async callback(request: Request): Promise<Response> {
     try {
+      if (this.options.responseMode !== "query") request = await signedResponse(request, this.options, await this.keys());
+      else if (request.method !== "GET" || new URL(request.url).searchParams.has("response")) invalid();
       return await this.doCallback(request);
     } catch (e) {
       return this.routeError("callback", e, request);
@@ -330,6 +340,8 @@ export class SigilenServer {
       throw new SigilenServerError("invalid_state", 400, "The sign-in transaction is missing or expired.");
     }
     const txn = opened.data;
+    const dpopJkt = await this.sender.thumbprint();
+    if (txn.dpopJkt !== dpopJkt || (txn.responseMode ?? "query") !== this.options.responseMode) invalid();
     if (
       typeof txn["state"] !== "string" ||
       !timingSafeEqualString(txn["state"], state) ||
@@ -359,7 +371,7 @@ export class SigilenServer {
       throw new SigilenServerError(code2, 400, desc !== "" ? desc : "Token exchange failed.");
     }
     const tokenType = body["token_type"];
-    if (typeof tokenType !== "string" || tokenType.toLowerCase() !== "bearer") {
+    if (typeof tokenType !== "string" || tokenType.toLowerCase() !== this.sender.type.toLowerCase()) {
       throw new SigilenServerError("invalid_token", 400, "The token response was refused.");
     }
     const idToken = body["id_token"];
@@ -390,7 +402,12 @@ export class SigilenServer {
         accessTokens.push({ audience: this.options.issuer, token: accessToken, expiresAt: nowSec() + expiresIn, scope: scopeStr });
       }
     }
+    if (body.authorization_details !== undefined) {
+      const granted = details(body.authorization_details);
+      for (const [index, token] of accessTokens.entries()) accessTokens[index] = { ...token, authorizationDetails: granted };
+    }
     const session: StoredSession = {
+      dpopJkt,
       id: randomUrlSafe(32),
       user: userClaimsFromIdToken(verified.payload),
       idToken,
@@ -510,7 +527,7 @@ export class SigilenServer {
     } else if (isStoredSession(opened.data)) {
       session = opened.data;
     }
-    if (session === null) return { session: null, pendingCookies: clear(), cookies };
+    if (session === null || session.dpopJkt !== await this.sender.thumbprint()) return { session: null, pendingCookies: clear(), cookies };
 
     const rollingEnd = session.lastActiveAt + this.options.session.rollingSeconds;
     const absoluteEnd = session.createdAt + this.options.session.absoluteSeconds;
@@ -544,7 +561,7 @@ export class SigilenServer {
             const form = new URLSearchParams();
             form.set("token", session.refreshToken);
             form.set("token_type_hint", "refresh_token");
-            await this.postForm(meta.revocationEndpoint, form);
+            await this.postForm(meta.revocationEndpoint, form, true);
           }
         } catch {
           // revocation failures are ignored (CONTRACT §8.2)
@@ -765,7 +782,7 @@ export class SigilenServer {
     }
     const accessToken = typeof body["access_token"] === "string" ? body["access_token"] : null;
     const expiresIn = body["expires_in"];
-    if (accessToken !== null && typeof expiresIn !== "number") {
+    if (accessToken !== null && (typeof expiresIn !== "number" || typeof body.token_type !== "string" || body.token_type.toLowerCase() !== this.sender.type.toLowerCase())) {
       throw new SigilenServerError("invalid_token", 400, "The token response was refused.");
     }
     const responseScope = typeof body["scope"] === "string" ? body["scope"] : null;
@@ -785,6 +802,7 @@ export class SigilenServer {
     this.event("token_refreshed");
     return {
       refreshToken: newRefresh,
+      authorizationDetails: body.authorization_details === undefined ? undefined : details(body.authorization_details),
       accessToken,
       expiresAt: accessToken !== null && typeof expiresIn === "number" ? nowSec() + expiresIn : null,
       scope: responseScope,
@@ -889,7 +907,7 @@ class RequestAuthImpl implements RequestAuth {
     const now = nowSec();
     const entry = s.accessTokens.find((t) => t.audience === audience);
     if (entry !== undefined && entry.expiresAt - REFRESH_MARGIN_SECONDS > now) {
-      return { accessToken: entry.token, tokenType: "Bearer", expiresAt: entry.expiresAt, scope: entry.scope };
+      return this.server.sender.bind(audience, entry.token, entry.expiresAt, entry.scope, entry.authorizationDetails);
     }
     if (s.refreshToken === null) {
       throw new SigilenServerError("login_required", 401, "Sign-in is required.");
@@ -910,7 +928,7 @@ class RequestAuthImpl implements RequestAuth {
     const latest = this.sessionData ?? s;
     let accessTokens = latest.accessTokens.filter((t) => t.audience !== audience);
     if (result.accessToken !== null && result.expiresAt !== null) {
-      accessTokens = [...accessTokens, { audience, token: result.accessToken, expiresAt: result.expiresAt, scope: result.scope ?? "" }];
+      accessTokens = [...accessTokens, { audience, token: result.accessToken, expiresAt: result.expiresAt, scope: result.scope ?? "", authorizationDetails: result.authorizationDetails }];
     }
     this.sessionData = {
       ...latest,
@@ -924,7 +942,7 @@ class RequestAuthImpl implements RequestAuth {
     if (result.accessToken === null || result.expiresAt === null) {
       throw new SigilenServerError("login_required", 401, "Sign-in is required for this resource.");
     }
-    return { accessToken: result.accessToken, tokenType: "Bearer", expiresAt: result.expiresAt, scope: result.scope ?? "" };
+    return this.server.sender.bind(audience, result.accessToken, result.expiresAt, result.scope ?? "", result.authorizationDetails);
   }
 }
 

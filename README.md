@@ -1,5 +1,38 @@
 # @sigilen/server — Sigilen server-side sign-in for Node.js, Bun, Deno and Cloudflare Workers
 
+## Advanced authorization (development branch, issue #6)
+
+Existing bearer/query configuration remains the default. Before enabling an option, configure the matching issuer policies. This is not a FAPI conformance claim.
+
+```ts
+const server = createSigilenServer({
+  ...options,
+  dpopKey: deploymentKeyPair,
+  jar: { key: requestSigningKey, kid: registeredKeyId },
+  responseMode: "query.jwt",
+  usePar: true,
+  resources: ["https://api.example.com"],
+});
+const start = await server.login(request, {
+  authorizationDetails: [{ type: "payment", actions: ["authorize"] }],
+  returnTo: "/review",
+});
+```
+
+Use ES256/P-256 keys. Share the proof key across replicas using your key service, not a new key per request. The private proof key must be non-exportable. Never reuse a client authentication or JAR key as the proof key. Replacing it requires sign-in again. `query.jwt` and `form_post.jwt` require ES256 signed responses. Use an HTTPS POST callback for the latter. For protected requests get a grant with `await auth.getAccessToken({ resource })`, then `await grant.fetch(url)` on that HTTPS origin. Do not forward redirects or return the raw grant. Check returned `authorizationDetails` at the resource; requested details alone are not permission.
+
+`server.grants.clientCredentials({ scope, resource })`, `.jwtBearer({ assertion, resource })`, `.exchange({ subjectToken, resource })`, `.introspect(token)` and `.revoke(token)` use the configured client credentials. Assertions are supplied by the application. Request only resources and scopes appropriate to the caller.
+
+```ts
+const pending = await server.grants.ciba({
+  loginHint: verifiedUserReference, mode: "poll", scope: "openid payments",
+  bindingMessage: "Approve invoice 42", requestedExpiry: 120,
+  authorizationDetails: [{ type: "payment", identifier: "42" }],
+});
+```
+
+Keep `pending` in a private transactional store under an opaque ID bound to the user and operation. For device authorization call `server.grants.device({ scope })` and show only `verificationUri` and `userCode`. For device and CIBA poll call `await server.grants.poll(pending)` on later requests. For registered ping or push callbacks pass the original POST to `server.grants.notify(pending, request)` instead. Persist updated state after each attempt (including failures), lock per operation, and never return the pending object, notification secret, or approved token to the browser. Times ending in `At` use epoch milliseconds; interval is in seconds. Verify the approved subject, scope and operation before acting. Do not reuse an approval.
+
 [Guides](docs/wiki/Home.md) | [Quickstart](docs/wiki/Quickstart.md) | [Express and Hono](docs/wiki/Express-and-Hono.md) | [API reference](docs/wiki/API-reference.md) | [Wiki](https://github.com/Tanver-Hasan/sigilen-server-nodejs/wiki)
 
 Sign users in and out of server-rendered apps. Your app is a **confidential** OIDC client: `@sigilen/server` runs the authorization-code + PKCE flow, keeps an encrypted session in a cookie (or your own store), hands you per-API access tokens with refresh and rotation, and handles sign-out and back-channel logout. Framework-agnostic Fetch-API core plus thin adapters for **Hono** (Node, Cloudflare Workers, Deno, Bun) and **Express**.
@@ -47,9 +80,8 @@ app.get("/", (req, res) => {
 app.get("/orders", requiresAuth(), async (req, res, next) => {
   try {
     const token = await getSigilen(req)?.getAccessToken({ resource: "https://api.example.com/orders" });
-    const api = await fetch("https://api.example.com/api/orders", {
-      headers: { authorization: `Bearer ${token?.accessToken}` },
-    });
+    if (!token) return res.sendStatus(401);
+    const api = await token.fetch("https://api.example.com/api/orders");
     res.send(await api.text());
   } catch (e) { next(e); }
 });
@@ -146,7 +178,7 @@ auth.user                 // ID-token claims (minus protocol claims), or null
 auth.isAuthenticated
 auth.session              // { expiresAt, authTime, organization }
 await auth.getAccessToken({ resource?: string, scope?: string })
-                          // → { accessToken, tokenType: "Bearer", expiresAt, scope }
+                          // → { accessToken, tokenType: "Bearer" | "DPoP", expiresAt, scope, fetch, authorizationDetails? }
 auth.setCookieHeaders()   // pending Set-Cookie values to append to your response
 auth.commit(response)     // a copy of the response with them appended
 ```

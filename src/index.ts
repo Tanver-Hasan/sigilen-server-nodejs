@@ -1,4 +1,6 @@
 export { createSigilenServer, SigilenServer, sanitizeReturnTo } from "./server.js";
+export type { AuthorizationDetail, AuthorizationOptions, ResponseMode } from "./authorization.js";
+export type { ServerGrants, GrantOptions, PendingGrant, ApprovalResult, CibaOptions } from "./grants.js";
 export type { AccessTokenResult, LoginOptions, RequestAuth, UserClaims } from "./server.js";
 export { SigilenServerError } from "./errors.js";
 export type { ServerEvent } from "./errors.js";

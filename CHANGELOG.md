@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Issue #6: optional DPoP, grant-bound fetch, JAR, JARM and typed authorization details. `AccessTokenResult.tokenType` now includes `DPoP`; never assume all grants are bearer.
+- Add device, CIBA, client credentials, JWT bearer, exchange, introspection and revocation operations separate from browser sessions.
+
 ## 0.1.0-alpha.0
 
 First release of `@sigilen/server`: Sigilen server-side sign-in for Node.js, Bun, Deno and Cloudflare Workers.

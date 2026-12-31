@@ -1,6 +1,8 @@
 import { isRecord } from "./crypto.js";
+import type { AuthorizationDetail } from "./authorization.js";
 
 export interface AccessTokenEntry {
+  readonly authorizationDetails?: readonly AuthorizationDetail[];
   readonly audience: string;
   readonly token: string;
   readonly expiresAt: number; // epoch seconds
@@ -9,6 +11,7 @@ export interface AccessTokenEntry {
 
 /** The session payload: everything lives server-side of the cookie boundary. JSON-serializable. */
 export interface StoredSession {
+  readonly dpopJkt?: string;
   readonly id: string;
   readonly user: Record<string, unknown>;
   readonly idToken: string | null;

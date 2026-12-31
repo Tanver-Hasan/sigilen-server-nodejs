@@ -1,4 +1,5 @@
 import type { ClientAuth, NormalizedClientAuth } from "./clientauth.js";
+import type { AuthorizationOptions } from "./authorization.js";
 import { normalizeClientAuth } from "./clientauth.js";
 import type { SessionStore } from "./session.js";
 import type { ServerEvent } from "./errors.js";
@@ -7,7 +8,7 @@ import { isRecord } from "./crypto.js";
 export type { ClientAuth } from "./clientauth.js";
 export type { SessionStore, StoredSession } from "./session.js";
 
-export interface SigilenServerOptions {
+export interface SigilenServerOptions extends AuthorizationOptions {
   issuer: string;
   clientId: string;
   clientAuth: ClientAuth;
@@ -42,7 +43,7 @@ export interface SigilenServerOptions {
   onError?: (error: unknown, request: Request, context: { route: "login" | "callback" | "logout" }) => Response | Promise<Response>;
 }
 
-export interface NormalizedOptions {
+export interface NormalizedOptions extends AuthorizationOptions {
   readonly issuer: string;
   readonly issuerUrl: URL;
   readonly clientId: string;
@@ -114,6 +115,15 @@ export function normalizeOptions(options: SigilenServerOptions): NormalizedOptio
 
   if (typeof options.clientId !== "string" || options.clientId === "") throw new TypeError("clientId is required");
   const clientAuth = normalizeClientAuth(options.clientAuth);
+  if (options.responseMode !== undefined && !["query","query.jwt","form_post.jwt"].includes(options.responseMode)) throw new TypeError("Unknown authorization response mode");
+  if (options.responseMode === "form_post.jwt" && new URL(options.baseUrl).protocol !== "https:") throw new TypeError("Form callbacks require HTTPS");
+  const key = options.dpopKey;
+  if (key && (key.privateKey.extractable || key.privateKey.type !== "private" || key.publicKey.type !== "public" ||
+      !key.publicKey.extractable || !key.privateKey.usages.includes("sign") ||
+      [key.privateKey, key.publicKey].some(k => k.algorithm.name !== "ECDSA" || !("namedCurve" in k.algorithm) || k.algorithm.namedCurve !== "P-256"))) {
+    throw new TypeError("Use a P-256 proof key with a non-exportable private key");
+  }
+  if (options.jar && (!options.jar.kid.trim() || options.jar.key.type !== "private")) throw new TypeError("Supply the registered request signing key and kid");
 
   if (typeof options.baseUrl !== "string") throw new TypeError("baseUrl is required");
   const baseUrlObj = checkEndpointUrl(options.baseUrl, "baseUrl");
@@ -185,6 +195,9 @@ export function normalizeOptions(options: SigilenServerOptions): NormalizedOptio
     resources,
     postLogoutRedirectUri,
     usePar: options.usePar ?? null,
+    dpopKey: options.dpopKey,
+    jar: options.jar,
+    responseMode: options.responseMode ?? "query",
     session: {
       secrets,
       cookieName: options.session.cookieName ?? null,

@@ -70,9 +70,11 @@ app.get("/orders", requiresAuth(), async (req, res, next) => {
     return;
   }
   try {
-    const token = await auth?.getAccessToken({ resource: apiAudience });
-    const apiRes = await fetch(`${apiUrl}/api/orders`, {
-      headers: { authorization: `Bearer ${token?.accessToken ?? ""}` },
+    if (!auth) throw new Error("Sign in first");
+    const token = await auth.getAccessToken({ resource: apiAudience });
+    const target = `${apiUrl}/api/orders`;
+    const apiRes = token.tokenType === "DPoP" ? await token.fetch(target) : await fetch(target, {
+      headers: { authorization: `Bearer ${token.accessToken}` }, redirect: "manual", signal: AbortSignal.timeout(5000),
     });
     const text = await apiRes.text();
     res.send(page("Orders", `<p>API ${apiRes.status}:</p><pre>${esc(text)}</pre><p><a href="/">Home</a></p>`));

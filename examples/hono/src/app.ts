@@ -61,9 +61,11 @@ async function orders(c: Context): Promise<Response> {
     return c.html(page("Orders", "<p>SIGILEN_API_URL and SIGILEN_API_AUDIENCE are not configured.</p>"));
   }
   try {
-    const token = await auth?.getAccessToken({ resource: apiAudience });
-    const res = await fetch(`${apiUrl}/api/orders`, {
-      headers: { authorization: `Bearer ${token?.accessToken ?? ""}` },
+    if (!auth) throw new Error("Sign in first");
+    const token = await auth.getAccessToken({ resource: apiAudience });
+    const target = `${apiUrl}/api/orders`;
+    const res = token.tokenType === "DPoP" ? await token.fetch(target) : await fetch(target, {
+      headers: { authorization: `Bearer ${token.accessToken}` }, redirect: "manual", signal: AbortSignal.timeout(5000),
     });
     const text = await res.text();
     return c.html(page("Orders", `<p>API ${res.status}:</p><pre>${esc(text)}</pre><p><a href="/">Home</a></p>`));
